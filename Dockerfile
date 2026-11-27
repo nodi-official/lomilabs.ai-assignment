@@ -39,13 +39,13 @@ HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=10 \
   CMD node -e "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "apps/api/dist/main.js"]
 
-# --- worker -----------------------------------------------------------------------------------
-FROM builder AS worker
-ENV NODE_ENV=production
-CMD ["node", "apps/worker/dist/main.js"]
-
 # --- web: static build behind nginx, which also proxies /api → api ----------------------------
 FROM nginx:1.27-alpine AS web
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 80
+
+# --- worker (LAST stage = default build target: the Vercel daemon builds this) ---------------
+FROM builder AS worker
+ENV NODE_ENV=production
+CMD ["node", "apps/worker/dist/main.js"]

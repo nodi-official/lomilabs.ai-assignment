@@ -12,7 +12,8 @@
     "test:integration": "vitest run",
     "migrate:deploy": "prisma migrate deploy",
     "migrate:dev": "prisma migrate dev",
-    "seed": "node dist/seed.js"
+    "seed": "node dist/seed.js",
+    "migrate:deploy-and-seed": "prisma migrate deploy && node dist/seed.js"
   },
   "dependencies": {
     "@lomi/contracts": "workspace:*",

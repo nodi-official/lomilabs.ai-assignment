@@ -65,6 +65,30 @@ TEST_DATABASE_URL=postgresql://… TEST_REDIS_URL=redis://localhost:6379/1 \
 `pnpm dev` runs api + worker + Vite (`:5173`, proxying `/api`) against `DATABASE_URL` / `REDIS_URL`.
 CI (`.github/workflows/ci.yml`) runs all of the above against service containers.
 
+## Deploy on Vercel
+
+`vercel.json` deploys the repo as one Vercel project:
+
+| Piece              | Vercel primitive                                                                  | Public?         | Notes                                                                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `web` (`apps/web`) | Service, Vite static build                                                        | `/` (catch-all) | SPA fallback to `index.html`; calls the API same-origin at `/api`.                                                                    |
+| `api` (`apps/api`) | Service, NestJS → one Vercel Function                                             | `/api/*`        | A `request.path` transform strips `/api`, so routes stay `/documents`… exactly as behind nginx locally.                               |
+| `worker`           | **Daemon** (container from the root `Dockerfile`, whose last stage is the worker) | no              | A BullMQ consumer pulls its own work, so it can't be a request-driven service. Daemons run in **production deployments only** (beta). |
+
+No service bindings: no service calls another over HTTP. The browser reaches the API through the
+public `/api` route; the API and worker talk only through Postgres and Redis.
+
+Set in the Vercel project (all environments that should work):
+`DATABASE_URL` (Postgres, e.g. Neon/Supabase from the Marketplace), `REDIS_URL` (a Redis that supports
+BullMQ's Lua scripts and blocking commands), `ANTHROPIC_API_KEY`, optionally `ANTHROPIC_MODEL`,
+`LLM_PROVIDER`. Production builds of `api` run `prisma migrate deploy` + the idempotent seed.
+
+Serverless-specific details (each found by building with `vercel build` and running the traced function):
+explicit `@Inject(...)` tokens because Vercel's compiler drops decorator metadata; a static
+`ExpressAdapter` import because Nest otherwise `require`s it dynamically and tracing misses it;
+`includeFiles` for Prisma's `query_compiler_bg.wasm`, which the client reads from disk. Request
+bodies are capped at 4.5 MB by Vercel Functions (fine for the one-page fixtures).
+
 ## Monorepo layout
 
 pnpm workspaces + Turborepo. `build`, `typecheck`, `lint`, `test`, `test:integration` are Turbo
@@ -231,7 +255,7 @@ Most likely to break → most tested.
 
 Cut deliberately: auth and reviewer identity (reviews have no author yet), OCR for scanned PDFs
 (rejected with a clear error), multi-page chunking, browser e2e tests, pagination, slim per-app
-Docker images (`turbo prune` + `pnpm deploy`), deployment.
+Docker images (`turbo prune` + `pnpm deploy`).
 
 Next: reviewer identity + audit view; an evaluation set and a CI job that scores the prompt against
 labelled documents (the attempts table already stores everything needed); abort the in-flight LLM

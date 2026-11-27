@@ -39,8 +39,9 @@ function requirePdf(file: Express.Multer.File | undefined): { name: string; byte
 export class DocumentsController {
   constructor(
     @Inject(DB) private readonly db: Db,
-    private readonly query: DocumentsQuery,
-    private readonly enqueuer: EnqueuerService,
+    // Explicit tokens: keeps DI working even if the compiler drops decorator metadata.
+    @Inject(DocumentsQuery) private readonly query: DocumentsQuery,
+    @Inject(EnqueuerService) private readonly enqueuer: EnqueuerService,
   ) {}
 
   @Get()
