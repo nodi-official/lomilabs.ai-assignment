@@ -1,0 +1,167 @@
+// Postgres is the system of record. Redis holds nothing that isn't reconstructible from here.
+
+generator client {
+  provider      = "prisma-client-js"
+  engineType    = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DocumentType {
+  invoice
+  lease
+  market_report
+}
+
+enum VersionStatus {
+  queued
+  extracting
+  extracted
+  failed
+  superseded
+}
+
+enum AttemptOutcome {
+  running
+  succeeded
+  failed
+  abandoned
+  superseded
+}
+
+enum FieldType {
+  string
+  date
+  money
+  number
+  percent
+}
+
+enum ReviewAction {
+  approve
+  correct
+}
+
+model Document {
+  id        String            @id @default(uuid())
+  type      DocumentType
+  title     String
+  createdAt DateTime          @default(now()) @map("created_at")
+  versions  DocumentVersion[]
+
+  @@map("documents")
+}
+
+/// One uploaded PDF. Its status IS the work queue: a `queued` row is pending work whether or not
+/// Redis knows about it (see reconciler). Rows are never deleted.
+model DocumentVersion {
+  id            String        @id @default(uuid())
+  documentId    String        @map("document_id")
+  versionNumber Int           @map("version_number")
+  fileName      String        @map("file_name")
+  fileSize      Int           @map("file_size")
+  fileSha256    String        @map("file_sha256")
+  /// The PDF itself. Sample docs are a page each; at scale this moves to object storage.
+  fileBytes     Bytes         @map("file_bytes")
+  /// Stored once parsed so evidence for version N is always checked/highlighted against N's own text.
+  parsedText    String?       @map("parsed_text")
+  status        VersionStatus @default(queued)
+  attempts      Int           @default(0)
+  /// Automatic retries stop when attempts reaches this; a manual retry raises it.
+  attemptLimit  Int           @default(3) @map("attempt_limit")
+  /// Fencing token of the worker that currently holds the extraction claim.
+  claimToken    String?       @map("claim_token") @db.Uuid
+  /// Heartbeat-extended while extracting; an expired lease means the worker died.
+  leaseUntil    DateTime?     @map("lease_until")
+  /// Earliest time a transient failure may be retried.
+  notBefore     DateTime?     @map("not_before")
+  lastError     String?       @map("last_error")
+  /// Latest extracted version this one's carry-over was computed against.
+  baseVersionId String?       @map("base_version_id")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at")
+  extractedAt   DateTime?     @map("extracted_at")
+
+  document    Document            @relation(fields: [documentId], references: [id])
+  baseVersion DocumentVersion?    @relation("CarryOverBase", fields: [baseVersionId], references: [id])
+  derived     DocumentVersion[]   @relation("CarryOverBase")
+  values      ExtractedValue[]
+  attemptsLog ExtractionAttempt[]
+
+  @@unique([documentId, versionNumber])
+  @@index([status, updatedAt])
+  @@map("document_versions")
+}
+
+/// One row per extraction try: the visible job history, plus prompt + raw LLM response for debugging.
+model ExtractionAttempt {
+  id           String         @id @default(uuid())
+  versionId    String         @map("version_id")
+  attemptNo    Int            @map("attempt_no")
+  claimToken   String         @map("claim_token") @db.Uuid
+  outcome      AttemptOutcome @default(running)
+  startedAt    DateTime       @default(now()) @map("started_at")
+  finishedAt   DateTime?      @map("finished_at")
+  durationMs   Int?           @map("duration_ms")
+  llmProvider  String?        @map("llm_provider")
+  model        String?
+  promptVersion String?       @map("prompt_version")
+  prompt       Json?
+  rawResponse  Json?          @map("raw_response")
+  inputTokens  Int?           @map("input_tokens")
+  outputTokens Int?           @map("output_tokens")
+  error        String?
+
+  version DocumentVersion @relation(fields: [versionId], references: [id])
+
+  @@unique([versionId, attemptNo])
+  @@map("extraction_attempts")
+}
+
+/// Immutable, validated LLM output. Corrections never overwrite it — they live in Review.
+model ExtractedValue {
+  id              String    @id @default(uuid())
+  versionId       String    @map("version_id")
+  field           String
+  fieldType       FieldType @map("field_type")
+  /// Normalized value; NULL means gap (then gapReason is required — CHECK constraint).
+  value           String?
+  gapReason       String?   @map("gap_reason")
+  evidence        String?
+  evidenceStart   Int?      @map("evidence_start")
+  evidenceEnd     Int?      @map("evidence_end")
+  /// Same field in the base version (null on a document's first extracted version).
+  previousValueId String?   @map("previous_value_id")
+  evidenceChanged Boolean?  @map("evidence_changed")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  version       DocumentVersion  @relation(fields: [versionId], references: [id])
+  previousValue ExtractedValue?  @relation("ValueLineage", fields: [previousValueId], references: [id])
+  nextValues    ExtractedValue[] @relation("ValueLineage")
+  reviews       Review[]
+
+  /// The duplicate-extraction guard of last resort.
+  @@unique([versionId, field])
+  @@map("extracted_values")
+}
+
+/// Append-only. The latest row per value is its current review state.
+model Review {
+  id                  String       @id @default(uuid())
+  valueId             String       @map("value_id")
+  action              ReviewAction
+  correctedValue      String?      @map("corrected_value")
+  note                String?
+  carriedFromReviewId String?      @map("carried_from_review_id")
+  createdAt           DateTime     @default(now()) @map("created_at")
+
+  value       ExtractedValue @relation(fields: [valueId], references: [id])
+  carriedFrom Review?        @relation("ReviewCarryOver", fields: [carriedFromReviewId], references: [id])
+  carriedTo   Review[]       @relation("ReviewCarryOver")
+
+  @@index([valueId, createdAt])
+  @@map("reviews")
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@lomi/jobs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Redis contract: queue name, job payload, job ids, connection options. Redis holds only doorbells.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "echo 'jobs: covered by worker integration tests'"
+  },
+  "dependencies": {
+    "bullmq": "^5.81.6"
+  },
+  "devDependencies": {
+    "@lomi/config": "workspace:*",
+    "@types/node": "^22.18.0",
+    "eslint": "^9.39.5",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@lomi/extraction",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pure extraction logic: PDF text, LLM prompt + adapters, evidence validation, carry-over rule. No DB, no framework.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.137.0",
+    "@lomi/contracts": "workspace:*",
+    "unpdf": "^1.9.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@lomi/config": "workspace:*",
+    "@types/node": "^22.18.0",
+    "eslint": "^9.39.5",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

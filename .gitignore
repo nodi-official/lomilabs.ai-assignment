@@ -1,0 +1,9 @@
+node_modules
+dist
+.turbo
+coverage
+*.tsbuildinfo
+.env
+storage/
+packages/db/src/generated
+dump.rdb
