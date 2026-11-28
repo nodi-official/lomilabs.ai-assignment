@@ -69,11 +69,11 @@ CI (`.github/workflows/ci.yml`) runs all of the above against service containers
 
 `vercel.json` deploys the repo as one Vercel project:
 
-| Piece              | Vercel primitive                                                                  | Public?         | Notes                                                                                                                                 |
-| ------------------ | --------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `web` (`apps/web`) | Service, Vite static build                                                        | `/` (catch-all) | SPA fallback to `index.html`; calls the API same-origin at `/api`.                                                                    |
-| `api` (`apps/api`) | Service, NestJS → one Vercel Function                                             | `/api/*`        | A `request.path` transform strips `/api`, so routes stay `/documents`… exactly as behind nginx locally.                               |
-| `worker`           | **Daemon** (container from the root `Dockerfile`, whose last stage is the worker) | no              | A BullMQ consumer pulls its own work, so it can't be a request-driven service. Daemons run in **production deployments only** (beta). |
+| Piece              | Vercel primitive                                                                  | Public?         | Notes                                                                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `web` (`apps/web`) | Service, Vite static build                                                        | `/` (catch-all) | SPA fallback to `index.html`; calls the API same-origin at `/api`.                                                                               |
+| `api` (`apps/api`) | Service, NestJS → one Vercel Function                                             | `/api/*`        | The API accepts its routes with or without the `/api` prefix (nginx strips it locally; Vercel forwards it unchanged), so they stay `/documents`. |
+| `worker`           | **Daemon** (container from the root `Dockerfile`, whose last stage is the worker) | no              | A BullMQ consumer pulls its own work, so it can't be a request-driven service. Daemons run in **production deployments only** (beta).            |
 
 No service bindings: no service calls another over HTTP. The browser reaches the API through the
 public `/api` route; the API and worker talk only through Postgres and Redis.

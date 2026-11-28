@@ -19,18 +19,6 @@
       "framework": "nestjs",
       "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
       "buildCommand": "cd ../.. && pnpm turbo run build --filter=@lomi/api^... && if [ \"$VERCEL_ENV\" = \"production\" ]; then pnpm --filter @lomi/db migrate:deploy-and-seed; fi",
-      "routes": [
-        {
-          "src": "/api/(.*)",
-          "transforms": [
-            {
-              "type": "request.path",
-              "op": "set",
-              "args": "/$1"
-            }
-          ]
-        }
-      ],
       "functions": {
         "src/main.ts": {
           "includeFiles": "node_modules/.pnpm/@prisma+client@*/node_modules/.prisma/client/query_compiler_bg.wasm"

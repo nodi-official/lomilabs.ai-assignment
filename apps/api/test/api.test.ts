@@ -225,6 +225,14 @@ describe('retry, list, 404s', () => {
     expect(list.every((d) => d.status === 'extracted' && d.progress.pending === 5)).toBe(true);
   });
 
+  it('serves the same routes under the public /api prefix (Vercel forwards it unchanged)', async () => {
+    await upload('invoice', 'invoice-001.pdf');
+    const res = await http.get('/api/documents').expect(200);
+    expect(res.body).toHaveLength(1);
+    await http.get('/api/health').expect(200);
+    await http.get('/apiary').expect(404);
+  });
+
   it('404s', async () => {
     await http.get('/documents/nope').expect(404);
     await http.get('/documents/nope/progress').expect(404);
